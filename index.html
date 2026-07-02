@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mein Budget</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #1a1d24;
+    --card-hover: #21252e;
+    --border: #2a2e38;
+    --text: #e8e9ec;
+    --text-dim: #8a8f9c;
+    --accent: #4f8cff;
+    --green: #3ecf8e;
+    --red: #ff5c5c;
+    --yellow: #ffb84f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+  }
+  .app { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; margin: 28px 0 10px; }
+  #period-info { color: var(--text-dim); font-size: 13px; margin-bottom: 20px; }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .card .label { font-size: 12px; color: var(--text-dim); display: block; margin-bottom: 6px; }
+  .card .value { font-size: 20px; font-weight: 600; }
+  .card.highlight { grid-column: 1 / -1; background: linear-gradient(135deg, #1c2a4a, #16202f); border-color: var(--accent); }
+  .card.highlight .value { font-size: 30px; color: var(--accent); }
+  .value.neg { color: var(--red); }
+
+  .afford-check {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 24px;
+  }
+  .afford-check h2 { margin-top: 0; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  input, select, button {
+    font-family: inherit;
+    font-size: 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #12141a;
+    color: var(--text);
+    padding: 10px 12px;
+  }
+  input[type="number"] { width: 120px; }
+  input[type="text"] { flex: 1; min-width: 140px; }
+  button {
+    background: var(--accent);
+    border: none;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.secondary { background: #2a2e38; }
+  button.danger { background: var(--red); }
+  button:hover { filter: brightness(1.1); }
+
+  #checkResult { margin-top: 10px; padding: 12px; border-radius: 8px; font-size: 14px; display: none; }
+  #checkResult.ok { display: block; background: rgba(62,207,142,0.12); border: 1px solid var(--green); }
+  #checkResult.bad { display: block; background: rgba(255,92,92,0.12); border: 1px solid var(--red); }
+
+  ul.expenses-list { list-style: none; padding: 0; margin: 0; }
+  ul.expenses-list li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 12px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 6px; font-size: 14px;
+  }
+  ul.expenses-list li .meta { color: var(--text-dim); font-size: 12px; }
+  ul.expenses-list li button { background: transparent; color: var(--text-dim); padding: 4px 8px; font-size: 16px; }
+  ul.expenses-list li button:hover { color: var(--red); }
+  .empty { color: var(--text-dim); font-size: 13px; padding: 8px 0; }
+
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-top: 24px; }
+  summary { cursor: pointer; font-weight: 600; color: var(--text-dim); }
+  .settings-block { margin-top: 16px; }
+  .settings-block label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; margin-top: 12px; }
+  .fixed-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
+  .fixed-row input[type="text"] { min-width: 0; }
+  .fixed-row input[type="number"] { width: 90px; }
+  .fixed-row button { padding: 6px 10px; }
+  .savings-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .save-bar { margin-top: 16px; display: flex; gap: 8px; }
+  .hint { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Mein Budget</h1>
+    <div id="period-info"></div>
+  </header>
+
+  <section class="cards">
+    <div class="card"><span class="label">Verfügbar (Periode)</span><span class="value" id="totalAvailable">-</span></div>
+    <div class="card"><span class="label">Bereits ausgegeben</span><span class="value" id="spent">-</span></div>
+    <div class="card"><span class="label">Korrekturen</span><span class="value" id="adjustmentTotal">-</span></div>
+    <div class="card"><span class="label">Noch verfügbar</span><span class="value" id="remaining">-</span></div>
+    <div class="card"><span class="label">Diese Woche noch</span><span class="value" id="weeklyAllowance">-</span></div>
+    <div class="card highlight"><span class="label">Heute noch ausgebbar</span><span class="value" id="dailyAllowance">-</span></div>
+  </section>
+
+  <section class="afford-check">
+    <h2>Stimmt der Betrag nicht?</h2>
+    <div class="row">
+      <input id="adjustAmount" type="number" step="0.01" placeholder="Betrag in €">
+      <input id="adjustDesc" type="text" placeholder="Wofür? (z.B. Urlaubsgeld)">
+      <button id="adjustBtn" class="secondary">Korrektur eintragen</button>
+    </div>
+    <div class="hint">Positiver Betrag = zusätzliches Geld (z.B. Urlaubsgeld), negativer Betrag = Korrektur nach unten.</div>
+  </section>
+
+  <section class="afford-check">
+    <h2>Kann ich mir das leisten?</h2>
+    <div class="row">
+      <input id="checkAmount" type="number" step="0.01" placeholder="Betrag in €">
+      <input id="checkDesc" type="text" placeholder="Wofür? (optional, z.B. Klamotten)">
+      <button id="checkBtn">Prüfen</button>
+    </div>
+    <div id="checkResult"></div>
+    <div class="row" id="logRow" style="display:none; margin-top:8px;">
+      <button id="logBtn" class="secondary">Als echte Ausgabe eintragen</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ausgaben in dieser Periode</h2>
+    <ul class="expenses-list" id="expenseList"></ul>
+  </section>
+
+  <details id="historyDetails">
+    <summary>Frühere Ausgaben</summary>
+    <ul class="expenses-list" id="historyList" style="margin-top:12px;"></ul>
+  </details>
+
+  <details>
+    <summary>Einstellungen</summary>
+    <div class="settings-block">
+      <label>Netto-Gehalt pro Monat (€)</label>
+      <input type="number" id="incomeInput" step="0.01" style="width:100%;">
+
+      <label>Auszahlungstag</label>
+      <select id="paydayInput" style="width:100%;">
+        <option value="0">Letzter Sonntag im Monat</option>
+        <option value="1">Letzter Montag im Monat</option>
+        <option value="2">Letzter Dienstag im Monat</option>
+        <option value="3">Letzter Mittwoch im Monat</option>
+        <option value="4">Letzter Donnerstag im Monat</option>
+        <option value="5">Letzter Freitag im Monat</option>
+        <option value="6">Letzter Samstag im Monat</option>
+      </select>
+
+      <label>Fixkosten pro Monat</label>
+      <div id="fixedMonthlyRows"></div>
+      <button class="secondary" id="addFixedMonthly" type="button">+ Fixkosten (monatlich)</button>
+
+      <label>Fixkosten pro Tag (z.B. Zigaretten)</label>
+      <div id="fixedDailyRows"></div>
+      <button class="secondary" id="addFixedDaily" type="button">+ Fixkosten (täglich)</button>
+      <div class="hint">Wird nicht automatisch vom Budget abgezogen, sondern nur bei "Kann ich mir das leisten?" als Reserve für die restlichen Tage berücksichtigt.</div>
+
+      <label style="margin-top:16px;">Sparen</label>
+      <div class="savings-row">
+        <input type="checkbox" id="savingsEnabled">
+        <span>pro Periode sparen</span>
+        <input type="number" id="savingsAmount" step="0.01" style="width:90px;">
+        <select id="savingsType">
+          <option value="fixed">€ fest</option>
+          <option value="percent">% vom Gehalt</option>
+        </select>
+      </div>
+      <div class="hint">Wird vor der Berechnung des Tages-/Wochenbudgets vom verfügbaren Geld abgezogen.</div>
+
+      <div class="save-bar">
+        <button id="saveSettings">Speichern</button>
+        <span class="hint" id="saveHint"></span>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+const DAY = 86400000;
+const fmt = (n) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const fmtDate = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+const defaultSettings = {
+  income: 0,
+  fixedMonthly: [],
+  fixedDaily: [],
+  savingsEnabled: false,
+  savingsType: 'fixed',
+  savingsAmount: 0,
+  paydayWeekday: 4
+};
+
+function loadSettings() {
+  const stored = localStorage.getItem('budgetSettings');
+  if (!stored) return JSON.parse(JSON.stringify(defaultSettings));
+  return { ...JSON.parse(JSON.stringify(defaultSettings)), ...JSON.parse(stored) };
+}
+function saveSettingsToStorage(s) { localStorage.setItem('budgetSettings', JSON.stringify(s)); }
+
+function loadExpenses() { return JSON.parse(localStorage.getItem('budgetExpenses') || '[]'); }
+function saveExpensesToStorage(e) { localStorage.setItem('budgetExpenses', JSON.stringify(e)); }
+
+let settings = loadSettings();
+let expenses = loadExpenses();
+
+function lastWeekdayOfMonth(year, month, weekday) {
+  const d = new Date(year, month + 1, 0);
+  const diff = (d.getDay() - weekday + 7) % 7;
+  d.setDate(d.getDate() - diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function getPayPeriod(today, weekday) {
+  const y = today.getFullYear(), m = today.getMonth();
+  const thisMonthPayday = lastWeekdayOfMonth(y, m, weekday);
+  let payday, nextPayday;
+  if (today >= thisMonthPayday) {
+    payday = thisMonthPayday;
+    nextPayday = lastWeekdayOfMonth(y, m + 1, weekday);
+  } else {
+    payday = lastWeekdayOfMonth(y, m - 1, weekday);
+    nextPayday = thisMonthPayday;
+  }
+  return { payday, nextPayday };
+}
+
+function daysBetween(a, b) { return Math.round((b - a) / DAY); }
+
+function computeBudget() {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const { payday, nextPayday } = getPayPeriod(today, settings.paydayWeekday);
+  const totalDays = daysBetween(payday, nextPayday);
+  const remainingDays = Math.max(1, daysBetween(today, nextPayday));
+
+  const fixedMonthlyTotal = settings.fixedMonthly.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const fixedDailyTotal = settings.fixedDaily.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  const cigaretteReserve = fixedDailyTotal * remainingDays;
+
+  let savings = 0;
+  if (settings.savingsEnabled) {
+    savings = settings.savingsType === 'percent'
+      ? settings.income * ((Number(settings.savingsAmount) || 0) / 100)
+      : (Number(settings.savingsAmount) || 0);
+  }
+
+  const totalAvailable = settings.income - fixedMonthlyTotal - savings;
+
+  const periodEntries = expenses.filter(e => {
+    const d = new Date(e.date);
+    return d >= payday && d < nextPayday;
+  }).sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const periodExpenses = periodEntries.filter(e => e.kind !== 'adjustment');
+  const periodAdjustments = periodEntries.filter(e => e.kind === 'adjustment');
+
+  const spent = periodExpenses.reduce((s, x) => s + x.amount, 0);
+  const adjustmentTotal = periodAdjustments.reduce((s, x) => s + x.amount, 0);
+  const remaining = totalAvailable - spent + adjustmentTotal;
+  const dailyAllowance = remaining / remainingDays;
+  const weeklyAllowance = dailyAllowance * Math.min(7, remainingDays);
+
+  return {
+    payday, nextPayday, totalDays, remainingDays,
+    totalAvailable, spent, adjustmentTotal, remaining, dailyAllowance, weeklyAllowance,
+    fixedDailyTotal, cigaretteReserve,
+    periodEntries, periodExpenses, periodAdjustments
+  };
+}
+
+function setCardValue(id, value) {
+  const el = document.getElementById(id);
+  el.textContent = fmt(value);
+  el.classList.toggle('neg', value < 0);
+}
+
+function render() {
+  const b = computeBudget();
+
+  document.getElementById('period-info').textContent =
+    `Zahlperiode: ${fmtDate(b.payday)} bis ${fmtDate(new Date(b.nextPayday - DAY))} · nächstes Gehalt in ${b.remainingDays === 1 ? '1 Tag' : b.remainingDays + ' Tagen'}`;
+
+  setCardValue('totalAvailable', b.totalAvailable);
+  setCardValue('spent', b.spent);
+  setCardValue('adjustmentTotal', b.adjustmentTotal);
+  setCardValue('remaining', b.remaining);
+  setCardValue('weeklyAllowance', b.weeklyAllowance);
+  setCardValue('dailyAllowance', b.dailyAllowance);
+
+  const list = document.getElementById('expenseList');
+  list.innerHTML = '';
+  if (b.periodEntries.length === 0) {
+    list.innerHTML = '<div class="empty">Noch keine Ausgaben in dieser Periode.</div>';
+  } else {
+    for (const e of b.periodEntries) {
+      list.appendChild(renderExpenseRow(e));
+    }
+  }
+
+  const historyList = document.getElementById('historyList');
+  historyList.innerHTML = '';
+  const older = expenses.filter(e => new Date(e.date) < b.payday)
+    .sort((a, b2) => new Date(b2.date) - new Date(a.date));
+  if (older.length === 0) {
+    historyList.innerHTML = '<div class="empty">Keine früheren Ausgaben.</div>';
+  } else {
+    for (const e of older) historyList.appendChild(renderExpenseRow(e));
+  }
+
+  renderSettingsForm();
+}
+
+function renderExpenseRow(e) {
+  const li = document.createElement('li');
+  const d = new Date(e.date);
+  const isAdjustment = e.kind === 'adjustment';
+  const defaultLabel = isAdjustment ? 'Korrektur' : 'Ausgabe';
+  const amountText = isAdjustment
+    ? (e.amount >= 0 ? '+' + fmt(e.amount) : fmt(e.amount))
+    : fmt(e.amount);
+  const amountColor = isAdjustment ? (e.amount >= 0 ? 'var(--green)' : 'var(--red)') : 'inherit';
+  li.innerHTML = `<div><div>${e.desc || defaultLabel}${isAdjustment ? ' <span class="meta">(Korrektur)</span>' : ''}</div><div class="meta">${fmtDate(d)}</div></div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <strong style="color:${amountColor}">${amountText}</strong>
+      <button data-id="${e.id}" class="deleteExpense" title="Löschen">✕</button>
+    </div>`;
+  return li;
+}
+
+document.addEventListener('click', (ev) => {
+  if (ev.target.classList.contains('deleteExpense')) {
+    const id = ev.target.getAttribute('data-id');
+    expenses = expenses.filter(e => String(e.id) !== id);
+    saveExpensesToStorage(expenses);
+    render();
+  }
+});
+
+// --- Afford check ---
+let lastCheckedAmount = null;
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const amount = parseFloat(document.getElementById('checkAmount').value);
+  const resultEl = document.getElementById('checkResult');
+  const logRow = document.getElementById('logRow');
+  if (isNaN(amount) || amount <= 0) {
+    resultEl.className = 'bad';
+    resultEl.textContent = 'Bitte einen gültigen Betrag eingeben.';
+    logRow.style.display = 'none';
+    return;
+  }
+  const b = computeBudget();
+  const availableForCheck = b.remaining - b.cigaretteReserve;
+  const newRemaining = availableForCheck - amount;
+  const newDaily = newRemaining / b.remainingDays;
+  const cigNote = b.fixedDailyTotal > 0
+    ? ` (davon sind ${fmt(b.cigaretteReserve)} für die restlichen Tage als Zigaretten-Reserve schon abgezogen)`
+    : '';
+
+  if (newRemaining >= 0) {
+    resultEl.className = 'ok';
+    resultEl.textContent = `Ja, das passt. Danach bleiben dir noch ${fmt(newRemaining)} für die restlichen ${b.remainingDays} Tage (≈ ${fmt(newDaily)}/Tag)${cigNote}.`;
+  } else {
+    resultEl.className = 'bad';
+    resultEl.textContent = `Das sprengt dein Budget um ${fmt(-newRemaining)}. Aktuell hast du nur ${fmt(availableForCheck)} übrig${cigNote}.`;
+  }
+  lastCheckedAmount = amount;
+  logRow.style.display = 'flex';
+});
+
+document.getElementById('logBtn').addEventListener('click', () => {
+  const amount = lastCheckedAmount ?? parseFloat(document.getElementById('checkAmount').value);
+  if (!amount || amount <= 0) return;
+  const desc = document.getElementById('checkDesc').value.trim();
+  expenses.push({ id: Date.now() + Math.random(), amount, desc, date: new Date().toISOString(), kind: 'expense' });
+  saveExpensesToStorage(expenses);
+  document.getElementById('checkAmount').value = '';
+  document.getElementById('checkDesc').value = '';
+  document.getElementById('checkResult').className = '';
+  document.getElementById('checkResult').textContent = '';
+  document.getElementById('logRow').style.display = 'none';
+  render();
+});
+
+// --- Adjustments (Korrektur / Extra-Einnahme) ---
+document.getElementById('adjustBtn').addEventListener('click', () => {
+  const amountInput = document.getElementById('adjustAmount');
+  const amount = parseFloat(amountInput.value);
+  if (isNaN(amount) || amount === 0) return;
+  const desc = document.getElementById('adjustDesc').value.trim();
+  expenses.push({ id: Date.now() + Math.random(), amount, desc, date: new Date().toISOString(), kind: 'adjustment' });
+  saveExpensesToStorage(expenses);
+  amountInput.value = '';
+  document.getElementById('adjustDesc').value = '';
+  render();
+});
+
+// --- Settings form ---
+function renderSettingsForm() {
+  document.getElementById('incomeInput').value = settings.income;
+  document.getElementById('paydayInput').value = settings.paydayWeekday;
+  document.getElementById('savingsEnabled').checked = settings.savingsEnabled;
+  document.getElementById('savingsAmount').value = settings.savingsAmount;
+  document.getElementById('savingsType').value = settings.savingsType;
+
+  const fmRows = document.getElementById('fixedMonthlyRows');
+  fmRows.innerHTML = '';
+  settings.fixedMonthly.forEach((item, i) => {
+    fmRows.appendChild(fixedRow(item, i, 'fixedMonthly'));
+  });
+
+  const fdRows = document.getElementById('fixedDailyRows');
+  fdRows.innerHTML = '';
+  settings.fixedDaily.forEach((item, i) => {
+    fdRows.appendChild(fixedRow(item, i, 'fixedDaily'));
+  });
+}
+
+function fixedRow(item, index, key) {
+  const row = document.createElement('div');
+  row.className = 'fixed-row';
+  row.innerHTML = `
+    <input type="text" value="${item.name}" data-key="${key}" data-index="${index}" data-field="name">
+    <input type="number" step="0.01" value="${item.amount}" data-key="${key}" data-index="${index}" data-field="amount">
+    <button type="button" class="danger removeFixed" data-key="${key}" data-index="${index}">✕</button>
+  `;
+  return row;
+}
+
+document.addEventListener('input', (ev) => {
+  const key = ev.target.getAttribute('data-key');
+  const index = ev.target.getAttribute('data-index');
+  const field = ev.target.getAttribute('data-field');
+  if (key && index !== null && field) {
+    settings[key][index][field] = field === 'amount' ? parseFloat(ev.target.value) || 0 : ev.target.value;
+  }
+});
+
+document.addEventListener('click', (ev) => {
+  if (ev.target.classList.contains('removeFixed')) {
+    const key = ev.target.getAttribute('data-key');
+    const index = parseInt(ev.target.getAttribute('data-index'), 10);
+    settings[key].splice(index, 1);
+    renderSettingsForm();
+  }
+});
+
+document.getElementById('addFixedMonthly').addEventListener('click', () => {
+  settings.fixedMonthly.push({ name: '', amount: 0 });
+  renderSettingsForm();
+});
+document.getElementById('addFixedDaily').addEventListener('click', () => {
+  settings.fixedDaily.push({ name: '', amount: 0 });
+  renderSettingsForm();
+});
+
+document.getElementById('saveSettings').addEventListener('click', () => {
+  settings.income = parseFloat(document.getElementById('incomeInput').value) || 0;
+  settings.paydayWeekday = parseInt(document.getElementById('paydayInput').value, 10);
+  settings.savingsEnabled = document.getElementById('savingsEnabled').checked;
+  settings.savingsAmount = parseFloat(document.getElementById('savingsAmount').value) || 0;
+  settings.savingsType = document.getElementById('savingsType').value;
+  settings.fixedMonthly = settings.fixedMonthly.filter(x => x.name.trim() !== '');
+  settings.fixedDaily = settings.fixedDaily.filter(x => x.name.trim() !== '');
+  saveSettingsToStorage(settings);
+  const hint = document.getElementById('saveHint');
+  hint.textContent = 'Gespeichert.';
+  setTimeout(() => hint.textContent = '', 2000);
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
